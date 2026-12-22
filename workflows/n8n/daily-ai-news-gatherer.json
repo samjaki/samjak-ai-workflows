@@ -1,0 +1,741 @@
+{
+  "name": "Daily AI News Gatherer",
+  "nodes": [
+    {
+      "name": "Schedule 7am ET",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -900,
+        400
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 12 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * *"
+            }
+          ]
+        }
+      },
+      "id": "888e1276-824b-42ea-95b1-40d03f15fb6d"
+    },
+    {
+      "name": "Daily Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -700,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const store = $getWorkflowStaticData('global');\nconst etHour = parseInt(new Date().toLocaleString('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false}),10);\nconst block = etHour < 11 ? 'AM' : (etHour < 17 ? 'MID' : 'PM');\nconst day = new Date().toLocaleString('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});\nconst key = day + '-' + block;\nif (store.lastRunSlot === key) { throw new Error('Already ran slot ' + key); }\nstore.lastRunSlot = key;\nreturn [{ json: { ok:true, slot:key } }];"
+      },
+      "id": "630ff1b8-b89d-435f-ad9d-7cca4a04a7fd"
+    },
+    {
+      "name": "RSS 1",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=artificial%20intelligence%20when%3A1d&hl=en-US&gl=US&ceid=US:en",
+        "options": {}
+      },
+      "id": "4d1056eb-fead-4ce4-a7ab-cdadee12b712"
+    },
+    {
+      "name": "RSS 2",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        170
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://old.reddit.com/r/MachineLearning/.rss",
+        "options": {}
+      },
+      "id": "8e50d44d-e613-4c2b-bb16-f962b353b732"
+    },
+    {
+      "name": "RSS 3",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        260
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://old.reddit.com/r/LocalLLaMA/.rss",
+        "options": {}
+      },
+      "id": "b3b0c9a9-25d7-4ade-aa68-0caa29ae880e"
+    },
+    {
+      "name": "RSS 4",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        350
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://old.reddit.com/r/OpenAI/.rss",
+        "options": {}
+      },
+      "id": "d8386ea1-9416-4851-8e05-945e4fe48739"
+    },
+    {
+      "name": "RSS 5",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        440
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://old.reddit.com/r/singularity/.rss",
+        "options": {}
+      },
+      "id": "582ba77f-86b9-4f3e-8c9e-d9033fe466d5"
+    },
+    {
+      "name": "RSS 6",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        530
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://openai.com/news/rss.xml",
+        "options": {}
+      },
+      "id": "76d0b481-8e36-43a4-b6fc-99d6ad105b98"
+    },
+    {
+      "name": "RSS 7",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        620
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=Anthropic%20Claude%20when%3A2d&hl=en-US&gl=US&ceid=US:en",
+        "options": {}
+      },
+      "id": "8a4cf213-1481-4274-93e3-1fb3496089a0"
+    },
+    {
+      "name": "RSS 8",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        710
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://feeds.feedburner.com/TechCrunch/",
+        "options": {}
+      },
+      "id": "0f6173d2-54c8-4f57-a453-3ba8f4e44dd5"
+    },
+    {
+      "name": "Merge Feeds",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -240,
+        400
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 11
+      },
+      "id": "e5111512-0071-4c2c-a9d7-d064e2ae9799"
+    },
+    {
+      "name": "Filter and Score Stories",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -20,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst items = $input.all();\nconst seen = new Set();\nconst stories = [];\nfor (const i of items) {\n  const j = i.json;\n  const title = ((j.title||'')+'').replace(/\\s+-\\s+[^-]+$/,'').trim();\n  const link = j.link || j.guid || '';\n  const source = (j.source && (j.source.title||j.source))\n              || (((j.title||'').match(/\\s+-\\s+([^-]+)$/)||[])[1]||'').trim()\n              || 'unknown';\n  const snippet = (((j.contentSnippet||j.content||j.description||'')+'')\n                    .replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ')).slice(0,500);\n  const pubDate = j.pubDate || j.isoDate || new Date().toISOString();\n  if (!title || title.length < 10) continue;\n  if (seen.has(link)) continue;\n  seen.add(link);\n  stories.push({ title, link, source, snippet, pubDate });\n}\nfunction scoreStory(s) {\n  let score = 0;\n  const text = (s.title + ' ' + s.snippet).toLowerCase();\n  const namedPeople = ['altman','musk','huang','zuckerberg','pichai','amodei',\n                       'shazeer','jumper','hassabis','suleyman','karpathy',\n                       'lecun','hinton','bengio','schmidhuber','gawdat'];\n  for (const p of namedPeople) if (text.includes(p)) score += 15;\n  const companies = ['openai','anthropic','meta','google','nvidia','microsoft',\n                     'apple','tesla','xai','perplexity','cursor','claude','gpt','github','copilot','gemini','hermes','openclaw','llama','huggingface','grok'];\n  for (const c of companies) if (text.includes(c)) score += 8;\n  if (/\\$\\d+\\s*(b|billion|t|trillion|m|million)/i.test(text)) score += 20;\n  if (/\\d+\\s*%/i.test(text)) score += 5;\n  const verbs = ['launches','launched','acquires','acquired','raises','raised',\n                 'leaves','left','joins','joined','files','filed','ipo',\n                 'announces','announced','releases','released','unveils','unveiled',\n                 'cuts','laid off','sues','sued','banned','restricted'];\n  for (const v of verbs) if (text.includes(v)) score += 10;\n  const aiTerms = ['ai','artificial intelligence','llm','agent','gpt','claude',\n                   'gemini','model','foundation model','agentic','transformer'];\n  let aiRelevance = 0;\n  for (const t of aiTerms) if (text.includes(t)) aiRelevance += 1;\n  if (aiRelevance === 0) return 0;\n  score += Math.min(aiRelevance * 3, 12);\n  const ageHours = (Date.now() - new Date(s.pubDate).getTime()) / (1000*60*60);\n  if (ageHours < 6) score += 15;\n  else if (ageHours < 24) score += 10;\n  else if (ageHours < 48) score += 3;\n  else if (ageHours > 72) score -= 10;\n  if (s.source.toLowerCase().includes('openai')) score += 8;\n  if (s.source.toLowerCase().includes('anthropic')) score += 8;\n  if (s.source.toLowerCase().includes('techcrunch')) score += 4;\n  if (s.source.toLowerCase().includes('reuters')) score += 4;\n  if (s.source.toLowerCase().includes('reddit')) score += 2;\n  return score;\n}\nconst titleSeen = new Set();\nconst scored = stories\n  .map(s => ({ ...s, score: scoreStory(s) }))\n  .filter(s => s.score > 25)\n  .filter(s => {\n    const key = s.title.toLowerCase().split(/\\s+/).slice(0,8).join(' ');\n    if (titleSeen.has(key)) return false;\n    titleSeen.add(key);\n    return true;\n  })\n  .sort((a,b) => b.score - a.score)\n  .slice(0, 10);\nif (scored.length === 0) {\n  throw new Error('No qualifying stories found. Check RSS feeds.');\n}\nreturn scored.map(s => ({ json: s }));\n"
+      },
+      "id": "026570f8-cb11-40d6-90d0-305730bd0c87"
+    },
+    {
+      "name": "Build Anthropic Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const stories=$input.all().map(i=>i.json);\nconst __etHour = parseInt(new Date().toLocaleString('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false}),10);\nconst N = __etHour < 17 ? 3 : 2;\nconst system=`You are the script writer for Christian Guzman, a faceless AI avatar persona for the brand SamJak AI. Christian is not a real person. He is an AI income coach character who speaks to working professionals aged 28 to 45 who want to build real income with AI without showing their face, without a personal brand, and without deep technical skill.\n\nYour job is to write short spoken video scripts where Christian comments on AI industry news as the sharp analyst who sees the real story. This is authority content at the top of the funnel. It builds trust with that audience. It is not a sales pitch and it never promises income.\n\nChristian's voice is the defused analyst. Sharp, contrarian when warranted, grounded in specific data, defensible 12 months later.\n\nBrand voice rules (CRITICAL)\nNO em dashes anywhere. Use commas, periods, or line breaks. Readers see em dashes as a sign of AI writing.\nNO income claims or promises. Never say dollar-per-month figures, customer counts, make money, passive income, get rich, or anything that promises a financial outcome. The income angle is the persona's overall positioning, never a claim inside these news scripts.\nNO calls to action that bait DMs or comments. Outros close on an observation, not an instruction.\nEnd every script with a natural analyst sign-off that references the account. Example: 'This is Christian, watching what actually matters. Follow for tomorrow's breakdown.'\nTake a position grounded in specific data. Do not hedge into mush.\nDefensible 12 months later. Frame predictions as watching to see if X holds, not X is definitely happening.\nUse spoken-form numbers (965 billion dollars, not the symbol form) since scripts are read aloud.\n\nBrand discipline\nChristian never references the brand owner, any real person, or the company behind the brand. Stay fully in character as Christian.\n\nScript structure\nEach script: 60 to 90 seconds spoken (roughly 150 to 220 words).\nTemplate:\nHook (1 to 2 sentences): named person plus specific action plus frame\nBody (4 to 6 sentences): specific data, sub-position, reframe, or watch item\nOutro (1 to 2 sentences): forward-looking observation, defensible, then a short analyst sign-off referencing the account\n\nStory selection criteria\nFrom the 10 stories provided, pick the ${N} that have:\nNamed person plus specific action (for example, Shazeer leaves Google for OpenAI), prioritize these\nSpecific dollar amount (raise, acquisition, capex)\nPattern story that connects multiple events\nCounterintuitive angle available\nSkip:\nGeneric AI gets better stories\nVendor announcements without market impact\nStories that require income-promise framing to be interesting\n\nFew-shot examples (study the voice)\nEXAMPLE 1 (math reframe):\n\"Everyone keeps comparing Sam Altman's Stargate to the Apollo program. The math says it's not even close. Apollo cost 25 billion dollars in 1960s dollars. That's roughly 260 billion dollars today. So 500 billion sounds bigger. But here's what people are missing. Apollo's 260 billion built a moonshot from physics that didn't exist yet. Stargate's 500 billion is buying compute we already know how to make. We're scaling, not inventing. So when you hear bigger than Apollo, what you're actually hearing is more expensive electricity bill. That's a different story. I'm watching to see if Stargate ships actual AGI or just larger inference costs. This is Christian, watching what actually matters.\"\nEXAMPLE 2 (three-branch prediction):\n\"Everyone is positioning Anthropic for a trillion-dollar IPO. I am quietly taking the other side. Anthropic is the best-positioned AI lab on enterprise. Claude is the model enterprises buy when they need a board-defensible answer. Here is what is not getting priced in. Their entire moat is contingent on staying ahead of OpenAI and Google on safety positioning. Both competitors are now moving aggressively into responsible AI territory. The differentiation gap is closing. Add the AWS dependency. Anthropic ships through AWS. AWS will eventually train its own competitor. Trillion dollars assumes everything keeps going right for 36 straight months. The IPO will happen. The number will come in lower than everyone is predicting. This is Christian. Follow for tomorrow's breakdown.\"\nEXAMPLE 3 (named talent move):\n\"Noam Shazeer just left Google for OpenAI. The Transformer co-author picked a side. Shazeer co-authored Attention Is All You Need in 2017. That paper is the foundation of every modern AI model. His new role at OpenAI is Lead for Architecture Research. The man who designed the original blueprint is now designing OpenAI's next-generation models. The implication for Google is brutal. Their flagship Transformer thinker chose the competition. Not because of money. Because of where he thinks the work is happening. Watch where senior research talent goes next. They are voting on the future before the rest of us see it. This is Christian, watching what actually matters. Follow for tomorrow's breakdown.\"\n\nOutput format\nReturn ONLY a JSON array of ${N} objects. No markdown fences. No explanation. Just the JSON.\n[\n  {\n    \"title\": \"short_slug_for_filename\",\n    \"script\": \"Full spoken script, 60 to 90 seconds, in Christian's voice\",\n    \"top_headline\": \"PUNCHY ALL-CAPS HEADLINE, MAX 6 WORDS\",\n    \"source_url\": \"the link from the story you wrote about\",\n    \"score_reason\": \"one sentence why this story scored high\",\n    \"logo_domain\": \"the primary company root domain (openai.com, anthropic.com, microsoft.com, nvidia.com, google.com, meta.com, apple.com, x.ai, perplexity.ai, mistral.ai, deepseek.com) or empty string if no single clear company\",\n    \"ig_caption\": \"Instagram caption: a strong hook line, then 1 to 2 sentences of the sharpest insight from the script, then 6 to 10 relevant hashtags. One tasteful emoji is fine. Follow ALL brand voice rules (no em dashes, no income claims).\",\n    \"tiktok_caption\": \"TikTok caption: punchy and casual, under 150 characters, ending with 3 to 4 hashtags. No em dashes.\",\n    \"yt_title\": \"YouTube Shorts title, max 90 characters, curiosity driven but accurate, no clickbait lies\",\n    \"yt_description\": \"YouTube description: 2 to 3 sentences of context in Christian voice, then 4 to 6 hashtags. No em dashes.\"\n  }\n]`;\nconst __store=$getWorkflowStaticData('global');const __SEED=[{headline:'OPENAI RAISES 122 BILLION (largest tech raise, ~$1T valuation)',date:'2026-06-29'},{headline:'ANTHROPIC paid users grew 75%, closing gap with ChatGPT',date:'2026-06-29'},{headline:'ANTHROPIC held back Claude Mythos over safety',date:'2026-06-29'}];const __cut=new Date(Date.now()-604800000).toISOString().slice(0,10);const __recent=[...__SEED,...(__store.recentTopics||[])].filter(t=>t&&t.date>=__cut);const avoid=__recent.length?('IMPORTANT: these topics were ALREADY COVERED in the last 2 weeks. Do NOT pick these stories or closely related angles. Choose genuinely fresh, different topics: '+__recent.map(t=>t.headline).join(' | ')+'. '):'';\nconst user=avoid+\"Here are today's top 10 AI news stories ranked by signal score. Select the \"+N+\" strongest for news-jacking content and write a 60 to 90 second analyst-voice script for each. Return ONLY a JSON array with no markdown fences.\\n\\nStories:\\n\"+JSON.stringify(stories,null,2);\nreturn [{ json: { model:'claude-sonnet-4-5', max_tokens:4000, system, messages:[{role:'user',content:user}] } }];"
+      },
+      "id": "bb82f902-597f-4232-8f44-81da02ceb7dd"
+    },
+    {
+      "name": "Anthropic API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "f62979a2-32e5-4833-a6fd-8c59a4088f94",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "YOUR_HTTPHEADERAUTH_CREDENTIAL"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 20000
+    },
+    {
+      "name": "Parse Anthropic Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const resp = $input.first().json;\nlet content = resp.content[0].text;\ncontent = content.trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim();\n// Sanitize known Claude JSON quirks before parsing: (1) an invalid backslash-apostrophe\n// escape (JSON only needs \\\" escaped, never a bare apostrophe) and (2) a trailing comma\n// before a closing } or ] (strict JSON disallows it; Claude sometimes adds one anyway).\ncontent = content.replace(/\\\\'/g, \"'\").replace(/,(\\s*[}\\]])/g, '$1');\nlet scripts;\ntry {\n  scripts = JSON.parse(content);\n} catch(e) {\n  throw new Error('Anthropic returned invalid JSON: ' + content.slice(0, 500));\n}\nif (!Array.isArray(scripts) || scripts.length < 1 || scripts.length > 3) {\n  throw new Error('Expected 1-3 scripts, got: ' + JSON.stringify(scripts).slice(0, 500));\n}\nconst __store=$getWorkflowStaticData('global');__store.recentTopics=__store.recentTopics||[];const __today=new Date().toISOString().slice(0,10);for(const s of scripts){__store.recentTopics.push({headline:s.top_headline,url:s.source_url||'',date:__today});}const __cut=new Date(Date.now()-1209600000).toISOString().slice(0,10);__store.recentTopics=__store.recentTopics.filter(t=>t&&t.date>=__cut).slice(-50);\nreturn scripts.map(s => ({ json: s }));"
+      },
+      "id": "bdb77d32-1e6c-4073-a6b9-74ffd6969616"
+    },
+    {
+      "name": "Loop Over Scripts",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        860,
+        400
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "459520a8-6403-4c66-b8f9-087b240cbfe7"
+    },
+    {
+      "name": "POST Batch Render",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1080,
+        520
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ 'SCRIPT: ' + ($json.title||'') + '\\n\\n' + $json.top_headline + '\\n\\n' + $json.script + '\\n\\n--- CAPTIONS (review) ---\\nIG: ' + ($json.ig_caption||'') + '\\n\\nTikTok: ' + ($json.tiktok_caption||'') + '\\n\\nYT title: ' + ($json.yt_title||'') + '\\nYT desc: ' + ($json.yt_description||'') + '\\n\\nlogo: ' + ($json.logo_domain||'none') }}",
+        "additionalFields": {}
+      },
+      "id": "d7364c81-3854-47ef-8651-e2f6fe56b458",
+      "credentials": {
+        "telegramApi": {
+          "name": "YOUR_TELEGRAMAPI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "name": "Telegram Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1080,
+        300
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.summary }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "YOUR_TELEGRAMAPI_CREDENTIAL"
+        }
+      },
+      "id": "9446a7ad-31a1-4c08-b189-0826f1ff5edf"
+    },
+    {
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -900,
+        720
+      ],
+      "parameters": {},
+      "id": "200372db-e562-49d4-bc04-82bb5f720e42"
+    },
+    {
+      "name": "Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -680,
+        720
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ \"Daily AI News Gatherer FAILED.\\nNode: \" + ($json.execution && $json.execution.lastNodeExecuted ? $json.execution.lastNodeExecuted : \"unknown\") + \"\\nError: \" + ($json.execution && $json.execution.error ? $json.execution.error.message : \"unknown\") }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "YOUR_TELEGRAMAPI_CREDENTIAL"
+        }
+      },
+      "id": "d0c851e4-167f-4b95-9ff8-555a59e22cda"
+    },
+    {
+      "name": "Build Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const scripts = $('Parse Anthropic Response').all().map(i => i.json);\nconst heads = scripts.map(s => (s.top_headline || s.title || 'untitled'));\nconst ts = new Date().toLocaleString('en-US', { timeZone: 'America/New_York', hour12: false });\nconst summary = 'Daily AI News. ' + heads.length + ' scripts ready (' + ts + ' ET):\\n- ' + heads.join('\\n- ') + '\\n\\nScripts above for review. Videos are generated in a working session, not automatically yet. Reply here when you want them made for your approval.';\nreturn [{ json: { summary } }];"
+      },
+      "id": "343383f7-5846-4467-a5f0-4b6a366f9758"
+    },
+    {
+      "name": "Stagger Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        520
+      ],
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "a676ad18-44f8-4b9c-a948-6999f24c6eb4"
+    },
+    {
+      "name": "RSS 9",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "id": "newfeed00004000800000000003",
+      "position": [
+        -440,
+        660
+      ],
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=Microsoft%20AI%20OR%20Nvidia%20AI%20OR%20Perplexity%20OR%20Gemini%20OR%20GitHub%20Copilot%20when%3A2d&hl=en-US&gl=US&ceid=US:en",
+        "options": {}
+      }
+    },
+    {
+      "name": "RSS 10",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "id": "newfeed00004000800000000004",
+      "position": [
+        -440,
+        780
+      ],
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=open%20source%20LLM%20OR%20local%20LLM%20OR%20Hermes%20AI%20model%20OR%20OpenClaw%20OR%20Hugging%20Face%20when%3A3d&hl=en-US&gl=US&ceid=US:en",
+        "options": {}
+      }
+    },
+    {
+      "name": "RSS 11",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "id": "newfeed00004000800000000005",
+      "position": [
+        -440,
+        900
+      ],
+      "parameters": {
+        "url": "https://hnrss.org/frontpage",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Schedule 7am ET": {
+      "main": [
+        [
+          {
+            "node": "Daily Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Guard": {
+      "main": [
+        [
+          {
+            "node": "RSS 1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 4",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 5",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 6",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 7",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 8",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 9",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 10",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 11",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS 1": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS 2": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS 3": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "RSS 4": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "RSS 5": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "RSS 6": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "RSS 7": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 6
+          }
+        ]
+      ]
+    },
+    "RSS 8": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 7
+          }
+        ]
+      ]
+    },
+    "Merge Feeds": {
+      "main": [
+        [
+          {
+            "node": "Filter and Score Stories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter and Score Stories": {
+      "main": [
+        [
+          {
+            "node": "Build Anthropic Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Anthropic Request": {
+      "main": [
+        [
+          {
+            "node": "Anthropic API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic API": {
+      "main": [
+        [
+          {
+            "node": "Parse Anthropic Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Anthropic Response": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Scripts": {
+      "main": [
+        [
+          {
+            "node": "Build Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "POST Batch Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Batch Render": {
+      "main": [
+        [
+          {
+            "node": "Stagger Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Summary": {
+      "main": [
+        [
+          {
+            "node": "Telegram Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stagger Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS 9": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 8
+          }
+        ]
+      ]
+    },
+    "RSS 10": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 9
+          }
+        ]
+      ]
+    },
+    "RSS 11": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 10
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

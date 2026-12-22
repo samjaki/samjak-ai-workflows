@@ -1,0 +1,400 @@
+{
+  "name": "Demo: GHL + Email Webhook Pipeline",
+  "nodes": [
+    {
+      "id": "246c855e-2f1e-4554-83e3-5869490561b8",
+      "name": "GHL Webhook: Deal Stage Changed",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demo-ghl-deal-stage",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "d1af0484-82a3-4e94-9780-2354618b2be6",
+      "name": "Run Demo (sample Closed Won deal)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "05361ca0-3f03-4ff5-bd2d-1f48cc4a0a61",
+      "name": "Load Sample Deal (fictional)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Fictional demo data only. No real client data.\nreturn [{ json: {\"type\": \"OpportunityStageUpdate\", \"locationId\": \"DEMO_LOCATION\", \"id\": \"opp_demo_1042\", \"name\": \"Website + Booking Automation\", \"pipelineName\": \"Client Sales Pipeline\", \"stageName\": \"Closed Won\", \"monetaryValue\": 4500, \"source\": \"Website form\", \"contact\": {\"id\": \"contact_demo_778\", \"name\": \"Jordan Hale\", \"companyName\": \"Northstar Wellness Studio\", \"email\": \"jordan@example.com\"}, \"assignedTo\": \"Owner\"} }];"
+      }
+    },
+    {
+      "id": "cf900445-c1ec-474e-9b25-fe5c8fb5eeaf",
+      "name": "Normalize & Validate Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        80
+      ],
+      "parameters": {
+        "jsCode": "// Normalize & validate the GHL payload (webhook body or demo sample)\nconst raw = $input.first().json;\nconst p = raw.body && typeof raw.body === 'object' ? raw.body : raw;\nconst c = p.contact || {};\nconst clean = s => String(s || '').replace(/\\s+/g, ' ').trim();\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst client = clean(c.companyName || c.name || p.name);\nconst stage = clean(p.stageName || p.pipelineStage || '');\nconst value = Number(p.monetaryValue || 0);\nconst missing = [];\nif (!p.id) missing.push('opportunity id');\nif (!client) missing.push('client name');\nconst money = value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });\nconst summary = {\n  opportunity_id: p.id || null,\n  client,\n  contact_name: clean(c.name),\n  deal: clean(p.name),\n  pipeline: clean(p.pipelineName),\n  stage,\n  value_usd: value,\n  source: clean(p.source),\n  received_at: new Date().toISOString(),\n};\nconst rows = [\n  ['Client', client], ['Contact', clean(c.name)], ['Deal', clean(p.name)],\n  ['Pipeline', clean(p.pipelineName)], ['Stage', stage], ['Value', money], ['Source', clean(p.source)],\n];\nconst email_html = '<h2>Deal won: ' + esc(client) + '</h2><table cellpadding=\"6\" style=\"border-collapse:collapse\">'\n  + rows.map(([k, v]) => '<tr><td><b>' + k + '</b></td><td>' + esc(v) + '</td></tr>').join('')\n  + '</table><p>Demo notification from the GHL + Email webhook pipeline. Fictional sample data.</p>';\nreturn [{ json: {\n  valid: missing.length === 0,\n  missing,\n  is_closed_won: /closed\\s*won|won/i.test(stage),\n  opportunity_id: p.id || null,\n  client,\n  stage,\n  value_usd: value,\n  value_display: money,\n  email_subject: `Deal won: ${client} (${money})`,\n  email_html,\n  summary,\n}}];"
+      }
+    },
+    {
+      "id": "a12e681a-ebfe-4747-a7d3-40f485892983",
+      "name": "Valid & Closed Won?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e0d99ef5-e89e-45ba-8b00-fdd5bb3da356",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "e2dc2ee3-8ce4-409c-9ce8-4b6bdab5439b",
+              "leftValue": "={{ $json.is_closed_won }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e43f5f92-455b-42c3-8ba7-885bb4b77cb5",
+      "name": "Stop: Log Skipped Deal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const j=$input.first().json;\nreturn [{ json: { status: 'skipped', reason: j.valid ? `stage is '${j.stage}', not Closed Won` : `missing: ${j.missing.join(', ')}`, opportunity_id: j.opportunity_id } }];"
+      }
+    },
+    {
+      "id": "d9f25f1e-6d04-448e-bb68-1477e42ad57b",
+      "name": "Outlook: Draft Deal-Won Email to You",
+      "notes": "Creates a draft addressed only to you@example.com. Nothing is sent.",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        740,
+        0
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.email_subject }}",
+        "bodyContent": "={{ $json.email_html }}",
+        "additionalFields": {
+          "toRecipients": "you@example.com",
+          "bodyContentType": "html"
+        }
+      },
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "YOUR_MICROSOFTOUTLOOKOAUTH2API_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "0fbdf204-d80d-4f82-a916-84e36ff66547",
+      "name": "GHL API: Update Opportunity (demo sandbox)",
+      "notes": "Demo sandbox: sends the update to httpbin.org, which just echoes it back. No live GHL account is touched.",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://httpbin.org/put?opportunity={{ $('Normalize & Validate Payload').item.json.opportunity_id }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status_note: 'Deal-won email drafted', client: $('Normalize & Validate Payload').item.json.client, stage: $('Normalize & Validate Payload').item.json.stage }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "c415d391-9b13-41ea-a009-fb6eeea34008",
+      "name": "Build Status Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const d=$('Normalize & Validate Payload').first().json;\nreturn [{ json: { text: `:white_check_mark: Demo: deal won for *${d.client}* (${d.value_display})\\nOutlook draft created for you@example.com\\nGHL opportunity update sent (demo sandbox)\\nOpportunity: ${d.opportunity_id}`, client: d.client } }];"
+      }
+    },
+    {
+      "id": "1c597fd3-af5a-4822-b6b6-d99831001c40",
+      "name": "Slack: Post Status Update",
+      "notes": "Posts one status message to your Slack channel.",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "name": "YOUR_SLACKAPI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "f61b3079-678f-4cfd-8ebd-99c41112bb0b",
+      "name": "Title",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -420
+      ],
+      "parameters": {
+        "content": "## Demo: GHL + Email Webhook Pipeline\n\n**Fictional demo data only.** Built for walkthroughs.\n\nFlow: GHL deal moves to **Closed Won** -> n8n validates it -> drafts a deal-won email in **Outlook** (to you only) -> updates the **GHL opportunity** (demo sandbox) -> posts a clean status to **Slack**.\n\nInactive. Click **Run Demo** to walk through it with the sample deal.",
+        "width": 520,
+        "height": 300,
+        "color": 4
+      }
+    },
+    {
+      "id": "c8285d71-47f3-4b6f-ae2f-f97619668282",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -260
+      ],
+      "parameters": {
+        "content": "### 1. Trigger\nGHL sends a webhook when an opportunity changes stage. For a dry run without GHL, click **Run Demo** to load a fictional Closed Won deal.",
+        "width": 460,
+        "height": 200,
+        "color": 5
+      }
+    },
+    {
+      "id": "2d37deb6-910b-45c4-a1c7-e0317adceacd",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -260
+      ],
+      "parameters": {
+        "content": "### 2. Normalize & validate\nCleans names, checks required fields, and builds the deal-summary email (subject + HTML body).",
+        "width": 460,
+        "height": 180,
+        "color": 6
+      }
+    },
+    {
+      "id": "96a94652-0427-4971-910a-d9bed379596c",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -300
+      ],
+      "parameters": {
+        "content": "### 3. Email (Outlook)\nCreates a **draft** deal-won summary in your Outlook mailbox, addressed only to **you@example.com**. A draft is saved, nothing is sent.",
+        "width": 480,
+        "height": 200,
+        "color": 3
+      }
+    },
+    {
+      "id": "2a185172-4afa-4856-98f2-7020a2be11d5",
+      "name": "Note 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        -300
+      ],
+      "parameters": {
+        "content": "### 4. Close the loop\nUpdates the GHL opportunity through the LeadConnector API. For this demo it points at a **safe sandbox (httpbin.org)** that echoes the request, so no live GHL account is touched. Then it posts one tidy Slack message to your status channel.",
+        "width": 780,
+        "height": 200,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "GHL Webhook: Deal Stage Changed": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Validate Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Demo (sample Closed Won deal)": {
+      "main": [
+        [
+          {
+            "node": "Load Sample Deal (fictional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Sample Deal (fictional)": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Validate Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Validate Payload": {
+      "main": [
+        [
+          {
+            "node": "Valid & Closed Won?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid & Closed Won?": {
+      "main": [
+        [
+          {
+            "node": "Outlook: Draft Deal-Won Email to You",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Log Skipped Deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Status Update": {
+      "main": [
+        [
+          {
+            "node": "Slack: Post Status Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outlook: Draft Deal-Won Email to You": {
+      "main": [
+        [
+          {
+            "node": "GHL API: Update Opportunity (demo sandbox)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GHL API: Update Opportunity (demo sandbox)": {
+      "main": [
+        [
+          {
+            "node": "Build Status Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

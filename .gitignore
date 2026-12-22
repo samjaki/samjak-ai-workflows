@@ -1,0 +1,9 @@
+# Secrets and local files
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+*cookies*
+# Internal planning notes (not for the public repo)
+INTERNAL-*.md

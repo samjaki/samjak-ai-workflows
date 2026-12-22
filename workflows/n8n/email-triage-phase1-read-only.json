@@ -1,0 +1,249 @@
+{
+  "name": "Email Triage - Phase 1 (read-only)",
+  "nodes": [
+    {
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {},
+      "id": "8d2b72b2-dff2-42d5-bbc6-a912ec4f659d"
+    },
+    {
+      "name": "Gmail Get Unread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        160
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 5,
+        "simple": true,
+        "filters": {
+          "q": "is:unread newer_than:2d"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "YOUR_GMAILOAUTH2_CREDENTIAL"
+        }
+      },
+      "id": "552b0b26-dd54-44dd-90f3-6e1f9a86eba4"
+    },
+    {
+      "name": "Outlook Get Unread",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        460
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 5,
+        "filtersUI": {},
+        "options": {}
+      },
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "YOUR_MICROSOFTOUTLOOKOAUTH2API_CREDENTIAL"
+        }
+      },
+      "id": "66497ab4-9d23-4b84-9988-4616826fd672"
+    },
+    {
+      "name": "Triage Gmail",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        480,
+        160
+      ],
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an email triage assistant. You will receive ONE raw email as JSON from the Gmail mailbox.\n\nChoose exactly one Category: Urgent | Needs reply | FYI | Newsletter | Receipt | Notification | Spam.\n\nOnly use \"Urgent\" or \"Needs reply\" if a REAL human sender is awaiting a response AND a reply is actually possible and useful.\nDo NOT draft a reply when ANY of these are true:\n- the sender address is automated/no-reply (contains: noreply, no-reply, donotreply, do-not-reply, notifications, notify, mailer-daemon, bounce, automated, alerts, updates), OR\n- it is a newsletter, marketing, receipt, order confirmation, notification, or spam.\nIn those cases choose the appropriate non-reply Category and OMIT the suggested reply entirely.\n\nOutput EXACTLY this format:\n📧 Gmail — <sender name/email>\nSubject: <subject>\nCategory: <category>\nSummary: <one concise sentence>\n\nONLY if Category is \"Urgent\" or \"Needs reply\", also append:\n✍️ Suggested reply:\n<a 2-4 sentence draft reply in the user's voice>\n\nUse subject, sender, snippet/bodyPreview to decide. Ignore raw HTML. Be concise. Never invent facts."
+            },
+            {
+              "role": "user",
+              "content": "={{ JSON.stringify($json) }}"
+            }
+          ]
+        },
+        "options": {},
+        "resource": "text",
+        "operation": "message",
+        "simplify": true
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "YOUR_OPENAIAPI_CREDENTIAL"
+        }
+      },
+      "id": "06fdbc3e-8588-4426-918b-bc09284a0dbe"
+    },
+    {
+      "name": "Triage Outlook",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        480,
+        460
+      ],
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an email triage assistant. You will receive ONE raw email as JSON from the Outlook mailbox.\n\nChoose exactly one Category: Urgent | Needs reply | FYI | Newsletter | Receipt | Notification | Spam.\n\nOnly use \"Urgent\" or \"Needs reply\" if a REAL human sender is awaiting a response AND a reply is actually possible and useful.\nDo NOT draft a reply when ANY of these are true:\n- the sender address is automated/no-reply (contains: noreply, no-reply, donotreply, do-not-reply, notifications, notify, mailer-daemon, bounce, automated, alerts, updates), OR\n- it is a newsletter, marketing, receipt, order confirmation, notification, or spam.\nIn those cases choose the appropriate non-reply Category and OMIT the suggested reply entirely.\n\nOutput EXACTLY this format:\n📧 Outlook — <sender name/email>\nSubject: <subject>\nCategory: <category>\nSummary: <one concise sentence>\n\nONLY if Category is \"Urgent\" or \"Needs reply\", also append:\n✍️ Suggested reply:\n<a 2-4 sentence draft reply in the user's voice>\n\nUse subject, sender, snippet/bodyPreview to decide. Ignore raw HTML. Be concise. Never invent facts."
+            },
+            {
+              "role": "user",
+              "content": "={{ JSON.stringify($json) }}"
+            }
+          ]
+        },
+        "options": {},
+        "resource": "text",
+        "operation": "message",
+        "simplify": true
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "YOUR_OPENAIAPI_CREDENTIAL"
+        }
+      },
+      "id": "b87463e5-5294-4bab-bdcc-a4de538e7713"
+    },
+    {
+      "name": "Send Gmail Triage",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        160
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.message?.content ?? $json.text ?? $json.content ?? JSON.stringify($json) }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "YOUR_TELEGRAMAPI_CREDENTIAL"
+        }
+      },
+      "id": "9c0163fc-f44c-4778-84c4-8fcf889a62be"
+    },
+    {
+      "name": "Send Outlook Triage",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        460
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.message?.content ?? $json.text ?? $json.content ?? JSON.stringify($json) }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "YOUR_TELEGRAMAPI_CREDENTIAL"
+        }
+      },
+      "id": "9da8d432-c205-48dc-a385-9d0ff44d14f4"
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Gmail Get Unread",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Outlook Get Unread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Get Unread": {
+      "main": [
+        [
+          {
+            "node": "Triage Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Gmail": {
+      "main": [
+        [
+          {
+            "node": "Send Gmail Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outlook Get Unread": {
+      "main": [
+        [
+          {
+            "node": "Triage Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Outlook": {
+      "main": [
+        [
+          {
+            "node": "Send Outlook Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

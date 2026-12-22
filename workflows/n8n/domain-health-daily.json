@@ -1,0 +1,195 @@
+{
+  "name": "Domain Health Daily",
+  "nodes": [
+    {
+      "id": "9a2d8f30-bff8-4524-9c54-e85630543c06",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8a3b62bf-a346-4a7e-b335-99b754a3b985",
+      "name": "Manual test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d9413627-da34-4002-871d-25a07c4a7208",
+      "name": "Build queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\n// EDIT THESE LISTS for your own domains.\n// Sending hosts: [sending host, its organizational (root) domain, DKIM selector]\nconst SEND = [\n ['mail.example.com','example.com','smtp'], ['send.example.com','example.com','smtp'],\n ['mail.example-brand.com','example-brand.com','k1'], ['news.example-shop.com','example-shop.com','google'],\n];\n// Root domains on Microsoft 365 (checked against the baseline in the Evaluate node)\nconst ROOTS = ['example.com'];\n// Outbound mail server IPs to check against IP blocklists (192.0.2.x is documentation-only space)\nconst IPS = ['192.0.2.10','192.0.2.11'];\nconst LISTS = { barracuda: 'b.barracudacentral.org', spamcop: 'bl.spamcop.net', uceprotect1: 'dnsbl-1.uceprotect.net', psbl: 'psbl.surriel.com' };\nconst q = [];\nconst add = (key, name, type) => q.push({ key, name, type });\nfor (const [h, org, sel] of SEND) {\n  add(`spf|${h}`, h, 'TXT'); add(`mx|${h}`, h, 'MX'); add(`dmarc|${h}`, `_dmarc.${h}`, 'TXT');\n  if (org !== h) add(`dmarcorg|${h}`, `_dmarc.${org}`, 'TXT');\n  add(`dkim|${h}`, `${sel}._domainkey.${h}`, 'TXT');\n  add(`nordspam|${h}`, `${h}.dbl.nordspam.com`, 'A');\n}\nfor (const d of ROOTS) {\n  add(`spf|${d}`, d, 'TXT'); add(`mx|${d}`, d, 'MX'); add(`dmarc|${d}`, `_dmarc.${d}`, 'TXT'); add(`nordspam|${d}`, `${d}.dbl.nordspam.com`, 'A');\n  for (const s of ['selector1','selector2']) { add(`dkimc|${d}|${s}`, `${s}._domainkey.${d}`, 'CNAME'); add(`dkimt|${d}|${s}`, `${s}._domainkey.${d}`, 'TXT'); }\n}\nfor (const ip of IPS) { const rev = ip.split('.').reverse().join('.'); for (const [n, z] of Object.entries(LISTS)) add(`ipbl|${ip}|${n}`, `${rev}.${z}`, 'A'); }\nfor (const [n, z] of Object.entries(LISTS)) add(`bltest|${n}`, `2.0.0.127.${z}`, 'A');\nreturn q.map(x => ({ json: { ...x, url: 'https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(x.name) + '&type=' + x.type } }));\n"
+      }
+    },
+    {
+      "id": "639ce6dd-9591-4cdb-a194-b8c90d66fa44",
+      "name": "DoH lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput",
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "accept",
+              "value": "application/dns-json"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 10,
+              "batchInterval": 300
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "e4ba840d-8784-470a-86b8-d3d783cb8a27",
+      "name": "Evaluate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Keep ROOTS and IPS in sync with the Build queries node.\nconst ROOTS = ['example.com'];\nconst IPS = ['192.0.2.10','192.0.2.11'];\n\nconst qs = $('Build queries').all().map(i => i.json);\nconst rs = $input.all().map(i => i.json);\nconst R = {};\nqs.forEach((qq, i) => {\n  const r = rs[i] || {};\n  const ok = typeof r.Status === 'number';\n  const ans = ok ? (r.Answer || []).map(a => String(a.data).replace(/^\"|\"$/g, '').replace(/\" \"/g, '')) : null;\n  R[qq.key] = { status: ok ? r.Status : 'ERR', ans };\n});\nconst issues = [], known = [], errs = [];\nconst has = (k, pred) => { const r = R[k]; if (!r || r.ans === null) { errs.push(k); return null; } return r.ans.some(pred); };\nconst listed = (k) => { const r = R[k]; if (!r || r.ans === null) { errs.push(k); return false; } return r.ans.some(a => /^127\\./.test(a)); };\nconst sendHosts = qs.filter(x => x.key.startsWith('spf|') && !ROOTS.includes(x.name)).map(x => x.name);\nfor (const h of sendHosts) {\n  if (has(`spf|${h}`, a => a.toLowerCase().startsWith('v=spf1')) === false) issues.push(`${h}: SPF missing`);\n  if (has(`mx|${h}`, a => a.length > 0) === false) issues.push(`${h}: MX missing`);\n  const dm = has(`dmarc|${h}`, a => a.startsWith('v=DMARC1'));\n  const dmo = R[`dmarcorg|${h}`] ? has(`dmarcorg|${h}`, a => a.startsWith('v=DMARC1')) : false;\n  if (dm === false && dmo === false) issues.push(`${h}: DMARC missing`);\n  if (has(`dkim|${h}`, a => a.includes('p=')) === false) issues.push(`${h}: DKIM key missing`);\n  if (listed(`nordspam|${h}`)) issues.push(`${h}: LISTED on NordSpam DBL`);\n}\n// Baseline for each root domain: is M365 DKIM resolving, and what DMARC policy (p=) do you expect\nconst rootBase = { 'example.com': { dkim: true, p: 'reject' } };\nfor (const [d, b] of Object.entries(rootBase)) {\n  if (has(`mx|${d}`, a => a.includes('mail.protection.outlook.com')) === false) issues.push(`${d}: MX no longer Microsoft 365`);\n  if (has(`spf|${d}`, a => a.toLowerCase().startsWith('v=spf1')) === false) issues.push(`${d}: SPF missing`);\n  const dm = (R[`dmarc|${d}`] && R[`dmarc|${d}`].ans || []).find(a => a.startsWith('v=DMARC1')) || '';\n  const p = (dm.match(/p=([a-z]+)/) || [])[1] || 'missing';\n  if (p !== b.p) issues.push(`${d}: DMARC policy changed ${b.p} -> ${p}`);\n  const keyOk = ['selector1','selector2'].every(s => has(`dkimt|${d}|${s}`, a => a.includes('p=')));\n  if (keyOk !== b.dkim) issues.push(`${d}: M365 DKIM changed (${b.dkim ? 'was resolving, now broken' : 'was missing/broken, now resolving'})`);\n  if (!b.dkim) known.push(`${d} M365 DKIM ${b.cnameOnly ? 'CNAME target does not resolve' : 'not published'} (known)`);\n  if (listed(`nordspam|${d}`)) issues.push(`${d}: LISTED on NordSpam DBL`);\n}\n// IP blocklists, only trusted if the list answers its 127.0.0.2 test entry\nconst lists = ['barracuda','spamcop','uceprotect1','psbl'];\nconst working = lists.filter(n => listed(`bltest|${n}`));\nconst blind = lists.filter(n => !working.includes(n));\nfor (const ip of IPS) for (const n of working) if (listed(`ipbl|${ip}|${n}`)) issues.push(`Sending IP ${ip}: LISTED on ${n}`);\nif (blind.length) known.push(`IP lists not answering test entry via DoH: ${blind.join(', ')}`);\nknown.push('Spamhaus DBL/ZEN not checkable from public resolvers (known)');\nconst uniqErr = [...new Set(errs)];\nlet result = issues.length ? 'Warn' : 'OK';\nif (uniqErr.length > 10) result = 'Warn';\nconst summary = (issues.length ? `${issues.length} issue(s): ${issues.join('; ')}` : `All ${sendHosts.length} sending hosts + ${ROOTS.length} root domain(s) match the baseline; 0 blocklist hits (${working.length}/4 IP lists verifiable)`)\n  + (uniqErr.length ? ` | ${uniqErr.length} lookup errors` : '');\nreturn [{ json: { workflow: $workflow.name, schedule: 'Daily', result, summary, notes: known.join('; '), issues, lookupErrors: uniqErr, queries: qs.length } }];\n"
+      }
+    },
+    {
+      "id": "0bc73abe-5087-4f89-acbb-a3bfda185eb3",
+      "name": "Write Status Report",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_STATUS_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Build queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual test": {
+      "main": [
+        [
+          {
+            "node": "Build queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build queries": {
+      "main": [
+        [
+          {
+            "node": "DoH lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DoH lookup": {
+      "main": [
+        [
+          {
+            "node": "Evaluate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate": {
+      "main": [
+        [
+          {
+            "node": "Write Status Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/New_York",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
